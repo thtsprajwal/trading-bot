@@ -20,8 +20,8 @@ trading-bot/
 
 ```bash
 cd python-service
-python3 -m venv .venv            # or: python3 -m venv --without-pip .venv (if ensurepip is missing)
-.venv/bin/python -m pip install -r requirements.txt
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 ```
 
 Put `D_NQ.csv`, `4H_NQ.csv`, `1H_NQ.csv` in `python-service/data/raw/`.

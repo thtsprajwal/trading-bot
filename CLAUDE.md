@@ -21,6 +21,4 @@ Monorepo: `python-service/` (backtester, Python) and `web/` (Next.js, coming in 
 ## Commands (run from `python-service/`)
 - Tests: `.venv/bin/python -m pytest`
 - Data summary: `.venv/bin/python scripts/inspect_data.py`
-- Note: this machine has no `python3-venv`/ensurepip; the venv was created with
-  `python3 -m venv --without-pip .venv` and packages installed with
-  `python3 -m pip --python .venv/bin/python install -r requirements.txt`.
+- Recreate the venv: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`

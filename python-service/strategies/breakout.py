@@ -8,6 +8,11 @@ LOOKBACK = 20
 
 
 def signal(candles: pd.DataFrame) -> str | None:
+    
+
+
+
+
     """Decide whether to go long on the next candle.
 
     Args:
