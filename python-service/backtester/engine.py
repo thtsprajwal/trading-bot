@@ -1,4 +1,4 @@
-"""Bar-by-bar backtest engine (long only).  >>> YOU implement this file. <<<"""
+"""Bar-by-bar backtest engine (long only)."""
 
 from __future__ import annotations
 
@@ -9,43 +9,72 @@ import pandas as pd
 StrategyFn = Callable[[pd.DataFrame], "str | None"]
 
 
+def _close_trade(trade, exit_time, exit_price, reason):
+    """Finish a trade: add when/where/why we sold, and work out the result."""
+    pnl_points = exit_price - trade["entry_price"]
+    risk_points = trade["entry_price"] - trade["stop"]
+    return {
+        **trade,
+        "exit_time": exit_time,
+        "exit_price": exit_price,
+        "exit_reason": reason,
+        "pnl_points": pnl_points,
+        "pnl_pct": pnl_points / trade["entry_price"] * 100,
+        "r_multiple": pnl_points / risk_points,
+    }
+
+
 def run(
     candles: pd.DataFrame,
     strategy_fn: StrategyFn,
     stop_pct: float = 5.0,
     target_pct: float = 10.0,
 ) -> list[dict]:
-    """Walk through candles one at a time and simulate trades.
+    """Replay candles one day at a time and return the list of finished trades.
 
-    Fill rules:
-      * For each candle i, call strategy_fn(candles[:i+1]) -> the strategy only
-        sees candles up to and including i (no lookahead).
-      * A "buy" signal on candle i enters at candle i+1's OPEN.
-        stop   = entry * (1 - stop_pct / 100)
-        target = entry * (1 + target_pct / 100)
-      * While in a trade, on each candle:
-          - if the candle OPENS at or beyond the stop (open <= stop),
-            exit at that open (gap through the stop)            -> "stop"
-          - stop hit if low <= stop                             -> "stop"
-          - target hit if high >= target                        -> "target"
-          - both stop and target touched on the same candle -> assume the stop
-            (worst case, since we can't know which came first)
-      * One position at a time: ignore signals while in a trade.
-      * A trade still open after the last candle closes at the last close with
-        exit_reason "end_of_data".
-
-    Returns:
-        A list of trade dicts, oldest first, each with:
-        entry_time, entry_price, stop, target, exit_time, exit_price,
-        exit_reason ("stop" | "target" | "end_of_data"),
-        pnl_points  = exit_price - entry_price,
-        pnl_pct     = pnl_points / entry_price * 100,
-        r_multiple  = pnl_points / (entry_price - stop).
+    Each day: 1) enter if yesterday said "buy", 2) check stop/target exits,
+    3) if flat, ask the strategy (it only sees candles up to today).
+    After the loop: close any open trade at the last close ("end_of_data").
     """
-    # TODO: loop over candle indexes (hint: range(len(candles)), candles.iloc[i])
-    # TODO: track state: in_trade? current trade dict? pending entry from last signal?
-    # TODO: decide the order of checks on each candle: pending entry -> exits -> new signal?
-    #       Can a trade exit on its own entry candle? Decide and write it here.
-    # TODO: apply the fill rules above, append finished trades to a list
-    # TODO: close any open trade at the end with "end_of_data"
-    raise NotImplementedError("TODO: implement backtester.engine.run")
+    trades = []
+    trade = None
+    buy_next_open = False
+
+    for i in range(len(candles)):
+        candle = candles.iloc[i]
+
+        # 1. ENTER at today's open if yesterday said "buy"
+        if buy_next_open:
+            entry = candle["open"]
+            trade = {
+                "entry_time": candle["time"],
+                "entry_price": entry,
+                "stop": entry * (1 - stop_pct / 100),
+                "target": entry * (1 + target_pct / 100),
+            }
+            buy_next_open = False
+
+        # 2. EXIT checks (worst case first: gap, then stop, then target)
+        if trade is not None:
+            if candle["open"] <= trade["stop"]:
+                trades.append(_close_trade(trade, candle["time"], candle["open"], "stop"))
+                trade = None
+            elif candle["low"] <= trade["stop"]:
+                trades.append(_close_trade(trade, candle["time"], trade["stop"], "stop"))
+                trade = None
+            elif candle["high"] >= trade["target"]:
+                trades.append(_close_trade(trade, candle["time"], trade["target"], "target"))
+                trade = None
+
+        # 3. SIGNAL: only when flat, and only if there's a tomorrow to buy on
+        is_last_candle = i == len(candles) - 1
+        if trade is None and not is_last_candle:
+            if strategy_fn(candles.iloc[: i + 1]) == "buy":
+                buy_next_open = True
+
+    # 4. CLEAN UP: still holding at the end of the data? Close at the last close.
+    if trade is not None:
+        last = candles.iloc[-1]
+        trades.append(_close_trade(trade, last["time"], last["close"], "end_of_data"))
+
+    return trades

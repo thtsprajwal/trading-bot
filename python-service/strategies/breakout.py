@@ -8,10 +8,6 @@ LOOKBACK = 20
 
 
 def signal(candles: pd.DataFrame) -> str | None:
-    
-
-
-
 
     """Decide whether to go long on the next candle.
 
@@ -25,7 +21,12 @@ def signal(candles: pd.DataFrame) -> str | None:
         candles (NOT counting the last candle itself), otherwise None.
         Also None when there are fewer than LOOKBACK + 1 candles.
     """
-    # TODO: if there aren't enough candles yet, return None
-    # TODO: take the LOOKBACK candles BEFORE the last one (hint: slicing with negative indexes, .iloc)
-    # TODO: compare the last close with the max of their highs
-    raise NotImplementedError("TODO: implement breakout.signal")
+    if len(candles) < LOOKBACK + 1:
+        return None
+
+    today_close = candles["close"].iloc[-1]
+    previous_highs = candles["high"].iloc[-LOOKBACK - 1 : -1]
+
+    if today_close > previous_highs.max():
+        return "buy"
+    return None
